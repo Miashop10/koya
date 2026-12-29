@@ -708,7 +708,7 @@ th.ord.desc::after{content:' ↓';opacity:1;color:var(--laranja)}
           <select id="pgForma"><option>Transferência</option><option>PIX</option><option>Boleto</option>
             <option>Débito em conta</option><option>Câmbio</option><option>Dinheiro</option></select></div>
       </div>
-      <label>Valor pago nas três moedas</label>
+      <label>Valor pago — preencha pelo menos duas moedas</label>
       <div class="grid g3" style="margin-bottom:6px">
         <div class="campo"><label style="text-transform:none;letter-spacing:0">Real (R$)</label>
           <input type="number" id="pgBrl" step="0.01" placeholder="0,00"></div>
@@ -3815,11 +3815,11 @@ function blocoValores(o){
 }
 function cambioTexto(o, curto){
   const v = tresValores(o);
-  if(!v.USD && !v.CHF) return '<span style="color:var(--cinza-claro)">—</span>';
   const l = [];
-  if(v.USD) l.push('US$ 1 = R$ '+taxa(v.BRL/v.USD));
-  if(v.CHF) l.push('CHF 1 = R$ '+taxa(v.BRL/v.CHF));
+  if(v.BRL && v.USD) l.push('US$ 1 = R$ '+taxa(v.BRL/v.USD));
+  if(v.BRL && v.CHF) l.push('CHF 1 = R$ '+taxa(v.BRL/v.CHF));
   if(v.USD && v.CHF && !curto) l.push('US$ 1 = CHF '+taxa(v.CHF/v.USD));
+  if(!l.length) return '<span style="color:var(--cinza-claro)">—</span>';
   return '<div class="moedas" style="font-size:12px">'+l.join('<br>')+'</div>';
 }
 
@@ -3841,15 +3841,13 @@ function quitado(saldo){ return ORDEM_MOEDAS.every(m=> saldo[m] <= 0.004); }
 function atualizarCambio(prefixo, alvo){
   const o = { valorBrl:$(prefixo+'Brl').value, valorUsd:$(prefixo+'Usd').value, valorChf:$(prefixo+'Chf').value };
   const v = tresValores(o);
-  if(!v.BRL || (!v.USD && !v.CHF)){
-    $(alvo).innerHTML = 'Preencha as três moedas para registrar o câmbio do dia.';
-    return;
-  }
-  const l = [];
-  if(v.USD) l.push('US$ 1 = <b>R$ '+taxa(v.BRL/v.USD)+'</b>');
-  if(v.CHF) l.push('CHF 1 = <b>R$ '+taxa(v.BRL/v.CHF)+'</b>');
+  const l = [];                                   // mostra a taxa de cada par preenchido
+  if(v.BRL && v.USD) l.push('US$ 1 = <b>R$ '+taxa(v.BRL/v.USD)+'</b>');
+  if(v.BRL && v.CHF) l.push('CHF 1 = <b>R$ '+taxa(v.BRL/v.CHF)+'</b>');
   if(v.USD && v.CHF) l.push('US$ 1 = <b>CHF '+taxa(v.CHF/v.USD)+'</b>');
-  $(alvo).innerHTML = 'Câmbio do dia: '+l.join(' &nbsp;•&nbsp; ');
+  $(alvo).innerHTML = l.length
+    ? 'Câmbio do dia: '+l.join(' &nbsp;•&nbsp; ')
+    : 'Preencha ao menos duas moedas para registrar o câmbio do dia.';
 }
 ['empBrl','empUsd','empChf'].forEach(id=>$(id).addEventListener('input', ()=>atualizarCambio('emp','cambioEmp')));
 ['pgBrl','pgUsd','pgChf'].forEach(id=>$(id).addEventListener('input', ()=>atualizarCambio('pg','cambioPg')));
@@ -3988,7 +3986,12 @@ async function salvarPagamentoBanco(){
   const e = S.emprestimos.find(x=>x.id===$('pgEmprestimo').value);
   if(!e){ toast('Selecione o empréstimo.','erro'); return; }
   const v = {BRL:num($('pgBrl').value), USD:num($('pgUsd').value), CHF:num($('pgChf').value)};
-  if(v.BRL<=0 || v.USD<=0 || v.CHF<=0){ toast('Preencha o valor pago nas três moedas.','erro'); return; }
+  const preenchidas = ORDEM_MOEDAS.filter(m=> v[m] > 0);
+  if(preenchidas.length < 2){
+    toast('Informe o valor pago em pelo menos duas moedas, para registrar o câmbio do dia.','erro'); return; }
+  if(preenchidas.length === 2 &&
+     !confirm('Lançar o pagamento só em '+preenchidas.join(' e ')+'?\n\n'+
+       'A moeda não preenchida ficará com 0 neste pagamento e o saldo devedor dela não será abatido.')) return;
   const saldo = saldoDoEmprestimo(e);
   const excede = ORDEM_MOEDAS.filter(m=> v[m] > saldo[m] + 0.004);
   if(excede.length && !confirm('O valor pago é maior que o saldo devedor em '+excede.join(', ')+'. Continuar?')) return;
